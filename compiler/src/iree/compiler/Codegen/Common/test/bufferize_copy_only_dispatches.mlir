@@ -125,3 +125,36 @@ func.func @already_bufferized() {
 //       CHECK:   linalg.generic
 //  CHECK-SAME:       ins(%[[ALLOC]] : memref<1001xf32>)
 //       CHECK:   memref.dealloc %[[ALLOC]]
+
+// -----
+
+// The collapse_shape merges a sliced dimension with the one before it, so it
+// can't be a view of the source: it is folded into the store instead.
+#pipeline_layout = #hal.pipeline.layout<bindings = [
+  #hal.pipeline.binding<storage_buffer>,
+  #hal.pipeline.binding<storage_buffer>
+]>
+func.func @collapse_of_non_contiguous_slice() {
+  %c0 = arith.constant 0 : index
+  %0 = hal.interface.binding.subspan layout(#pipeline_layout) binding(0) alignment(64) offset(%c0)
+      : !iree_tensor_ext.dispatch.tensor<readonly:tensor<1x1x2x128x100xi8>>
+  %1 = hal.interface.binding.subspan layout(#pipeline_layout) binding(1) alignment(64) offset(%c0)
+      : !iree_tensor_ext.dispatch.tensor<writeonly:tensor<1x128x100xi8>>
+  %2 = iree_tensor_ext.dispatch.tensor.load %0, offsets = [0, 0, 0, 64, 0], sizes = [1, 1, 2, 64, 100], strides = [1, 1, 1, 1, 1]
+      : !iree_tensor_ext.dispatch.tensor<readonly:tensor<1x1x2x128x100xi8>> -> tensor<1x2x64x100xi8>
+  %3 = tensor.collapse_shape %2 [[0], [1, 2], [3]] : tensor<1x2x64x100xi8> into tensor<1x128x100xi8>
+  iree_tensor_ext.dispatch.tensor.store %3, %1, offsets = [0, 0, 0], sizes = [1, 128, 100], strides = [1, 1, 1]
+      : tensor<1x128x100xi8> -> !iree_tensor_ext.dispatch.tensor<writeonly:tensor<1x128x100xi8>>
+  return
+}
+
+// CHECK-LABEL: func.func @collapse_of_non_contiguous_slice()
+//   CHECK-DAG:   %[[SOURCE_BINDING:.+]] = hal.interface.binding.subspan layout({{.+}}) binding(0) {{.+}} : memref<1x1x2x128x100xi8
+//   CHECK-DAG:   %[[SOURCE:.+]] = memref.assume_alignment %[[SOURCE_BINDING]], 64
+//   CHECK-DAG:   %[[DEST_BINDING:.+]] = hal.interface.binding.subspan layout({{.+}}) binding(1) {{.+}} : memref<1x2x64x100xi8
+//   CHECK-DAG:   %[[DEST:.+]] = memref.assume_alignment %[[DEST_BINDING]], 64
+//   CHECK-DAG:   %[[SOURCE_SUBVIEW:.+]] = memref.subview %[[SOURCE]][0, 0, 0, 64, 0] [1, 1, 2, 64, 100] [1, 1, 1, 1, 1]
+//   CHECK-NOT:   memref.alloc
+//       CHECK:   linalg.generic
+//  CHECK-SAME:       ins(%[[SOURCE_SUBVIEW]] :
+//  CHECK-SAME:       outs(%[[DEST]] :
