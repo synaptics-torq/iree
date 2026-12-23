@@ -13,6 +13,7 @@
 
 #include "iree/compiler/Codegen/Common/PassUtils.h"
 #include "iree/compiler/Codegen/Common/Passes.h"
+#include "iree/compiler/Codegen/Common/Transforms.h"
 #include "iree/compiler/Codegen/Utils/Utils.h"
 #include "iree/compiler/Dialect/TensorExt/IR/TensorExtOps.h"
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
@@ -69,6 +70,18 @@ void BufferizeCopyOnlyDispatchesPass::runOnOperation() {
   // The function is just a copy and is not yet bufferized.
   if (!hasDispatchStore) {
     return;
+  }
+
+  // A reshape between the load and the store can need an allocation, for
+  // example a collapse_shape that merges a sliced dimension with the one
+  // before it. Fold the reshapes into the interface tensors first, so that
+  // the dispatch is a copy between two views.
+  {
+    RewritePatternSet patterns(&getContext());
+    populateReshapeToInterfaceTensorPatterns(patterns);
+    if (failed(applyPatternsGreedily(funcOp, std::move(patterns)))) {
+      return signalPassFailure();
+    }
   }
 
   // Apply the bufferization passes.
