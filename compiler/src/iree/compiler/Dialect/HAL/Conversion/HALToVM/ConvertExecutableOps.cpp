@@ -111,7 +111,9 @@ public:
         rewriter, executableBinaryOp.getLoc(),
         IREE::VM::RefType::get(rewriter.getType<IREE::VM::BufferType>()),
         rewriter.getStringAttr(rodataName), executableBinaryOp.getData(),
-        rewriter.getI64IntegerAttr(16), executableBinaryOp.getMimeTypeAttr());
+        rewriter.getI64IntegerAttr(std::max<int64_t>(
+            16, executableBinaryOp.getAlignment().value_or(16))),
+        executableBinaryOp.getMimeTypeAttr());
 
     // Get format string as a rodata blob.
     auto executableFormatStr = IREE::VM::RodataInlineOp::create(

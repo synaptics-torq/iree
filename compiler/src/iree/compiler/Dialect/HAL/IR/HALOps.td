@@ -3203,6 +3203,9 @@ def HAL_ExecutableBinaryOp : HAL_Op<"executable.binary", [
   let description = [{
     A compiled executable binary with an optional nested module containing the
     IR prior to serialization (for debugging).
+
+    `alignment`, if present, is the alignment in bytes of the binary data in
+    the module, for targets that use parts of it in place (16 by default).
   }];
 
   let arguments = (ins
@@ -3210,7 +3213,8 @@ def HAL_ExecutableBinaryOp : HAL_Op<"executable.binary", [
     SymbolNameAttr:$sym_name,
     StrAttr:$format,
     Util_AnySerializableAttr:$data,
-    OptionalAttr<StrAttr>:$mime_type
+    OptionalAttr<StrAttr>:$mime_type,
+    OptionalAttr<I64Attr>:$alignment
     // TODO(benvanik): add compatibility and versioning attributes.
   );
 
