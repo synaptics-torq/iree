@@ -135,6 +135,8 @@ private:
   Location loc;
   llvm::raw_ostream &os;
   uint64_t tailFileOffset = 0; // unpadded
+  // Largest alignment of the declared files.
+  uint64_t maxFileAlignment = 0;
   SmallVector<File> files;
 };
 

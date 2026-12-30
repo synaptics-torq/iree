@@ -582,6 +582,7 @@ ArchiveWriter::File ZIPArchiveWriter::declareFile(
   uint64_t fileOffset =
       IREE::Util::align(headerOffset + headerLength, fileAlignment);
   tailFileOffset = fileOffset + fileLength;
+  maxFileAlignment = std::max(maxFileAlignment, fileAlignment);
 
   File file;
   file.fileName = std::move(fileName);
@@ -620,10 +621,18 @@ LogicalResult ZIPArchiveWriter::flush(FlatbufferBuilder &fbb) {
   }
 
   // Pad out the module data so we can easily compute the relative offsets.
+  // The files are aligned relative to the rodata base offset, which follows
+  // the module data: pad it up to the largest file alignment so that the files
+  // are aligned in the archive too. The runtime finds the base from the length
+  // prefix, so it needs no change.
+  uint64_t baseAlignment =
+      std::max<uint64_t>(kArchiveSegmentAlignment, maxFileAlignment);
+  uint64_t moduleOffset = startOffset + modulePadding;
   auto paddedModuleLength = static_cast<flatbuffers_uoffset_t>(
-      IREE::Util::align(sizeof(flatbuffers_uoffset_t) + moduleData.size(),
-                        kArchiveSegmentAlignment) -
-      sizeof(flatbuffers_uoffset_t));
+      IREE::Util::align(moduleOffset + sizeof(flatbuffers_uoffset_t) +
+                            moduleData.size(),
+                        baseAlignment) -
+      moduleOffset - sizeof(flatbuffers_uoffset_t));
 
   // Stream out the FlatBuffer contents.
   auto zipFile = appendZIPFile(
@@ -647,7 +656,7 @@ LogicalResult ZIPArchiveWriter::flush(FlatbufferBuilder &fbb) {
   // in the embedded files assume this.
   uint64_t baseOffset = os.tell();
   uint64_t basePadding =
-      IREE::Util::align(baseOffset, kArchiveSegmentAlignment) - baseOffset;
+      IREE::Util::align(baseOffset, baseAlignment) - baseOffset;
   os.write_zeros(basePadding);
   baseOffset = os.tell();
 

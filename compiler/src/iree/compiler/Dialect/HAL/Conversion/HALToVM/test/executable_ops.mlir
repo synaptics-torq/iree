@@ -129,3 +129,20 @@ util.func public @executableLookupFunction(%executable: !hal.executable) -> i64 
   // CHECK: vm.return %[[FUNCTION_ID]]
   util.return %function_id : i64
 }
+
+// -----
+
+hal.executable @exe {
+  hal.executable.binary @binary <
+    alignment = 256,
+    data = dense<[0, 1, 2, 3]> : vector<4xi8>,
+    format = "format"
+  >
+}
+
+// CHECK-LABEL: @executableCreateAligned
+util.func public @executableCreateAligned(%device: !hal.device, %affinity: i64) -> !hal.executable {
+  // CHECK: vm.rodata.inline "exe_binary" <alignment = 256> : !vm.buffer = dense<[0, 1, 2, 3]> : vector<4xi8>
+  %0 = hal.executable.create device(%device : !hal.device) affinity(%affinity) target(@exe::@binary) : !hal.executable
+  util.return %0 : !hal.executable
+}
